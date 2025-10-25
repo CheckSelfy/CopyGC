@@ -103,6 +103,11 @@ public:
         } while (p != nullptr);
     }
 
+    void step() {
+        stella_object* object = reinterpret_cast<stella_object*>(scan);
+        scan = reinterpret_cast<std::uintptr_t>(forward(object));
+    }
+
 public:
     part_of_space_t* from_space;
     part_of_space_t* to_space;
@@ -133,72 +138,58 @@ template<class... Ts> overloaded(Ts...) -> overloaded<Ts...>;
 
 Memory memory;
 
-void* gc_alloc(size_t size_in_bytes) {
-    while (true) {
-        std::visit(overloaded(
-            [&](NotRunningGC& gc_state) {
-                uintptr_t aligned_addr = (gc_state.end + alignof(stella_object) - 1) & ~(alignof(stella_object) - 1);
-                void* res = reinterpret_cast<void*>(aligned_addr);
-                uintptr_t new_end = aligned_addr + size_in_bytes;
+void* step_gc(NotRunningGC& gc_state, size_t size_in_bytes);
+void* step_gc(RunningGC& gc_state, size_t size_in_bytes);
 
-                if (new_end >= gc_state.limit) {
-                    RunningGC new_state = RunningGC(gc_state.to_space, gc_state.from_space);
-                    new_state.forward_roots(memory.roots);
+void* step_gc(NotRunningGC& gc_state, size_t size_in_bytes) {
+    uintptr_t aligned_addr = (gc_state.end + alignof(stella_object) - 1) & ~(alignof(stella_object) - 1);
+    void* res = reinterpret_cast<void*>(aligned_addr);
+    uintptr_t new_end = aligned_addr + size_in_bytes;
 
-                    uintptr_t new_aligned_addr = (new_state.limit - size_in_bytes - 1) & ~(alignof(stella_object) - 1);
-                    if (new_aligned_addr < new_state.next) {
-                        throw std::runtime_error("Out of memory");
-                    } 
+    if (new_end >= gc_state.limit) {
+        RunningGC new_state = RunningGC(gc_state.to_space, gc_state.from_space);
+        new_state.forward_roots(memory.roots);
 
-                    memory.gc_state_ = new_state;
+        uintptr_t new_aligned_addr = (new_state.limit - size_in_bytes - 1) & ~(alignof(stella_object) - 1);
+        if (new_aligned_addr < new_state.next) {
+            throw std::runtime_error("Out of memory");
+        } 
 
-                    return reinterpret_cast<void*>(new_aligned_addr);
-                } else {
-                    gc_state.end = new_end;
-                    return res;
-                }
-            },
-            [](RunningGC& state) {
-                return static_cast<void*>(nullptr);
-            }), 
-            memory.gc_state_);
+        new_state.limit = new_aligned_addr;
+
+        memory.gc_state_ = new_state;
+
+        return reinterpret_cast<void*>(new_aligned_addr);
+    } else {
+        gc_state.end = new_end;
+        return res;
     }
-
-    return nullptr;
 }
 
-    // pub fn allocate(&mut self, size: usize) -> &mut [u8] {
-    //     loop {
-    //         match self.gc_state {
-    //             GCState::NotRunning { end, limit } => {
-    //                 let object_index = (end + STELLA_OBJECT_ALIGNMENT - 1) & !(STELLA_OBJECT_ALIGNMENT - 1);
-    //                 let end = object_index + size;
-    //                 if end >= limit {
-    //                     todo!()
-    //                     // self.swap_spaces();
-    //                     // let next = self.forward_roots();
-    //                     // let new_limit = MAX_ALLOC_SIZE - size;
-    //                     // if next >= new_limit {
-    //                     //     panic!("Out of memory");
-    //                     // }
-    //                     // self.gc_state = GCState::Running { scan: 0, next, limit: new_limit };
-    //                     // let res = &mut self.to_space_mut().as_mut_slice()[new_limit..MAX_ALLOC_SIZE];
-    //                     // res.fill(0);
-    //                     // return res;
-    //                 } else {
-    //                     self.gc_state = GCState::NotRunning { end, limit };
-    //                     let res = &mut self.to_space_mut().as_mut_slice()[object_index..end];
-    //                     res.fill(0);
-    //                     return res;
-    //                 }
-    //             },
-    //             GCState::Running { scan, next, limit  } => {
-    //                 let (new_scan, new_next) = self.gc_step();
-    //                 if new_scan == new_next {
-    //                     self.gc_state = GCState::NotRunning { end: 0, limit: limit };
-    //                 } else {
-    //                     todo!()
-    //                 }
-    //             },
-    //         };
-    //     }
+void* step_gc(RunningGC& gc_state, size_t size_in_bytes) {
+    gc_state.step();
+    if (gc_state.scan == gc_state.next) {
+        NotRunningGC new_state = NotRunningGC(gc_state.to_space, gc_state.from_space);
+        return step_gc(new_state, size_in_bytes);
+    }
+
+    uintptr_t aligned_addr = (gc_state.limit - size_in_bytes - 1) & ~(alignof(stella_object) - 1);
+    if (aligned_addr < gc_state.next) {
+        throw std::runtime_error("Out of memory");
+    } 
+
+    gc_state.limit = aligned_addr;
+
+    return reinterpret_cast<void*>(aligned_addr);
+}
+
+void* gc_alloc(size_t size_in_bytes) {
+    return std::visit(overloaded(
+        [size_in_bytes](NotRunningGC& gc_state) {
+            return step_gc(gc_state, size_in_bytes);
+        },
+        [size_in_bytes](RunningGC& gc_state) {
+            return step_gc(gc_state, size_in_bytes);
+        }), 
+    memory.gc_state_);
+}
