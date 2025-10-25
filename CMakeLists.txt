@@ -9,10 +9,14 @@ project(gc_copy_iterative_impl)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-
 set(SOURCES
-    src/runtime.c
+    stella/runtime.c
     src/gc.cpp
+    stella/stella_program.c
 )
 
-add_library(myapp STATIC ${SOURCES})
+include_directories(.)
+
+add_executable(myapp ${SOURCES})
+
+# add_library(myapp STATIC ${SOURCES})

@@ -20,6 +20,10 @@
  * If necessary, this should start/continue garbage collection.
  * Returns a pointer to the newly allocated object.
  */
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+
 void* gc_alloc(size_t size_in_bytes);
 
 /** GC-specific code which must be executed on each READ operation.
@@ -61,5 +65,8 @@ void print_gc_state();
  * May be useful for debugging.
  */
 void print_gc_roots();
+ #ifdef __cplusplus
+ }
+ #endif
 
 #endif

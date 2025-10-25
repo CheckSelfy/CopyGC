@@ -1,5 +1,5 @@
-#include "gc.h"
-#include "runtime.h"
+#include "../stella/gc.h"
+#include "../stella/runtime.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -185,6 +185,8 @@ void* step_gc(RunningGC& gc_state, size_t size_in_bytes) {
     return reinterpret_cast<void*>(aligned_addr);
 }
 
+extern "C" 
+{
 void* gc_alloc(size_t size_in_bytes) {
     return std::visit(overloaded(
         [size_in_bytes](NotRunningGC& gc_state) {
@@ -271,4 +273,5 @@ void print_gc_roots() {
         uintptr_t it_as_number = reinterpret_cast<uintptr_t>(it);
         std::cout << "\t" << it_as_number << std::endl;
     }
+}
 }
