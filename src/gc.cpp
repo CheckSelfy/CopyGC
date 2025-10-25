@@ -193,3 +193,60 @@ void* gc_alloc(size_t size_in_bytes) {
         }), 
     memory.gc_state_);
 }
+
+
+/** GC-specific code which must be executed on each READ operation.
+ */
+void gc_read_barrier(void *object, int field_index) {
+    void* field_data = static_cast<stella_object*>(object)->object_fields[field_index];
+    std::visit(overloaded{
+        [field_data](NotRunningGC& gc) {
+            throw std::runtime_error("I expected that no dangling references are here WHEN NOT RUNNING?");
+        },
+        [field_data](RunningGC& gc) {
+            if (gc.points_from_space(field_data)) {
+                gc.forward(field_data);
+            }
+        },
+    }, memory.gc_state_);
+}
+
+/** GC-specific code which must be executed on each WRITE operation
+ * (except object field initialization).
+ */
+void gc_write_barrier(void *object, int field_index, void *contents) {
+    // короче один из инвариантов бейкера - ничего не нужно делать уже)
+    return; 
+}
+
+/** Push a reference to a root (variable) on the GC's stack of roots.
+ */
+void gc_push_root(void **object);
+/** Pop a reference to a root (variable) on the GC's stack of roots.
+ * The argument must be at the top of the stack.
+ */
+void gc_pop_root(void **object);
+
+/** Print GC statistics. Output must include at least:
+ *
+ * 1. Total allocated memory (bytes and objects).
+ * 2. Maximum residency (bytes and object).
+ * 3. Memory usage (number of reads and writes).
+ * 4. Number of read/write barrier triggers.
+ * 5. Total number of GC cycles (for each generation, if applicable).
+ */
+void print_gc_alloc_stats();
+
+/** Print GC state. Output must include at least:
+ *
+ * 1. Heap state.
+ * 2. Set of roots (or heap pointers immediately available from roots).
+ * 3. Current allocated memory (bytes and objects).
+ * 4. GC variable values (e.g. scan/next/limit variables in a copying collector).
+ */
+void print_gc_state();
+
+/** Print current GC roots (addresses).
+ * May be useful for debugging.
+ */
+void print_gc_roots();
