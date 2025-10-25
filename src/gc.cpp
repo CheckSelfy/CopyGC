@@ -1,8 +1,10 @@
 #include "gc.h"
 #include "runtime.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <stdexcept>
 #include <sys/types.h>
 #include <variant>
@@ -221,11 +223,21 @@ void gc_write_barrier(void *object, int field_index, void *contents) {
 
 /** Push a reference to a root (variable) on the GC's stack of roots.
  */
-void gc_push_root(void **object);
+void gc_push_root(void **object) {
+    auto it = std::find(memory.roots.begin(), memory.roots.end(), object);
+    if (it == memory.roots.end()) {
+        memory.roots.push_back(object);
+    }
+}
 /** Pop a reference to a root (variable) on the GC's stack of roots.
  * The argument must be at the top of the stack.
  */
-void gc_pop_root(void **object);
+void gc_pop_root(void **object) {
+    auto it = std::find(memory.roots.begin(), memory.roots.end(), object);
+    if (it != memory.roots.end()) {
+        memory.roots.erase(it);
+    }
+}
 
 /** Print GC statistics. Output must include at least:
  *
@@ -235,7 +247,9 @@ void gc_pop_root(void **object);
  * 4. Number of read/write barrier triggers.
  * 5. Total number of GC cycles (for each generation, if applicable).
  */
-void print_gc_alloc_stats();
+void print_gc_alloc_stats() {
+    std::cout << "nothing";
+}
 
 /** Print GC state. Output must include at least:
  *
@@ -244,9 +258,17 @@ void print_gc_alloc_stats();
  * 3. Current allocated memory (bytes and objects).
  * 4. GC variable values (e.g. scan/next/limit variables in a copying collector).
  */
-void print_gc_state();
+void print_gc_state() {
+    std::cout << "nothing";
+}
 
 /** Print current GC roots (addresses).
  * May be useful for debugging.
  */
-void print_gc_roots();
+void print_gc_roots() {
+    std::cout << "Roots:" << std::endl;
+    for (void** it: memory.roots) {
+        uintptr_t it_as_number = reinterpret_cast<uintptr_t>(it);
+        std::cout << "\t" << it_as_number << std::endl;
+    }
+}
