@@ -1,5 +1,6 @@
 #include "running_state.hpp"
 #include "src/not_running_state.hpp"
+#include "src/utility.hpp"
 #include <stdexcept>
 
 void RunningGC::forward_roots(const std::vector<void**>& roots)

@@ -1,5 +1,6 @@
 #include "not_running_state.hpp"
 #include "src/running_state.hpp"
+#include "src/utility.hpp"
 #include <cstddef>
 #include <stdexcept>
 

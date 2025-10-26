@@ -2,8 +2,6 @@
 #include "src/memory.hpp"
 #include "src/not_running_state.hpp"
 #include "src/utility.hpp"
-#include "stella/gc.h"
-#include "stella/runtime.h"
 
 TEST(Memory, BaseAllocation) {
   Memory<50> memory;

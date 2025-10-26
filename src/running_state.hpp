@@ -1,8 +1,9 @@
 #pragma once
 
 #include "src/state_base.hpp"
-#include "src/utility.hpp"
+#include "stella/runtime.h"
 #include <cstdint>
+#include <vector>
 struct RunningGC : StateBase {
 public:
   RunningGC(uintptr_t from_space_bgn, uintptr_t from_space_end, uintptr_t to_space_bgn, uintptr_t to_space_end)
