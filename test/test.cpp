@@ -81,7 +81,8 @@ protected:
   }
 
   void* AllocateGarbage(size_t size) {
-    return memory.gc_alloc(size);
+    void* res = memory.gc_alloc(size);
+    return res;
   }
 
 public:
@@ -254,4 +255,40 @@ TEST_F(MemoryTest80, ForwardingCascade) {
   VerifyStella(new_z_from_x, TAG_TUPLE, 1);
   VerifyStella(new_z_from_y, TAG_TUPLE, 1);
   ASSERT_EQ(new_z_from_x, new_z_from_y);
+}
+
+TEST_F(MemoryTest80, SelfReferencing) {
+  void* x = AllocateStella(1, TAG_TUPLE);
+  getStellaField(x, 0) = x;
+  memory.add_root(&x);
+
+  AllocateGarbage(60);
+  AssertGcIsNotRunning();
+
+  AllocateGarbage(30);
+  AssertGcIsRunning();
+
+  AssertInToSpace(x);
+  ASSERT_EQ(getStellaField(x, 0), x);
+  ASSERT_EQ(getRunningGC().scan, ToSpacePtrRange().first);
+  ASSERT_LE(getRunningGC().next, ToSpacePtrRange().first + sizeof(stella_object) + sizeof(void*) * 1);
+}
+
+
+TEST_F(MemoryTest80, SmallCircle) {
+  void* x = AllocateStella(1, TAG_TUPLE);
+  void* y = AllocateStella(1, TAG_TUPLE);
+  getStellaField(x, 0) = y;
+  getStellaField(y, 0) = x;
+  memory.add_root(&x);
+
+  AllocateGarbage(40);
+  AssertGcIsNotRunning();
+
+  AllocateGarbage(30);
+  AssertGcIsRunning();
+
+  AssertInToSpace(x);
+  ASSERT_EQ(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(x, 0), 0), x);
+  ASSERT_EQ(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(x, 0), 0), 0), getStellaFieldWithReadBarrier(x, 0));
 }
