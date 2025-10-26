@@ -2,8 +2,10 @@
 #include "../stella/runtime.h"
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <sys/types.h>
@@ -15,9 +17,17 @@ using part_of_space_t = std::array<std::byte, MAX_ALLOC_SIZE>;
 
 struct NotRunningGC {
     NotRunningGC(part_of_space_t* from_space, part_of_space_t* to_space)
-        :from_space(from_space), to_space(to_space), end(0), limit(to_space->size()) {}
+        :from_space(from_space), to_space(to_space), end(reinterpret_cast<uintptr_t>(to_space->begin()) ),  
+            limit(reinterpret_cast<uintptr_t>(to_space->end())) 
+        {
+            assert(end < limit);
+        }
 
     NotRunningGC(const NotRunningGC& other) : from_space(other.from_space), to_space(other.to_space), end(other.end), limit(other.limit) {
+    }
+
+    bool points_from_space(void* ptr) {
+        return from_space->begin() <= ptr && ptr <= from_space->end();
     }
 
     NotRunningGC& operator=(const NotRunningGC& other) {
@@ -38,7 +48,11 @@ struct NotRunningGC {
 struct RunningGC {
 public:
     RunningGC(part_of_space_t* from_space, part_of_space_t* to_space)
-        :from_space(from_space), to_space(to_space), scan(0), next(0), limit(to_space->size()) {}
+        :from_space(from_space), to_space(to_space), 
+            scan(reinterpret_cast<uintptr_t>(to_space->begin())), 
+            next(reinterpret_cast<uintptr_t>(to_space->begin())), 
+            limit(reinterpret_cast<uintptr_t>(to_space->end())) 
+            {}
 
     RunningGC(const RunningGC& other) : 
         from_space(other.from_space), to_space(other.to_space), scan(other.scan), next(other.next), limit(other.limit) {}
@@ -143,9 +157,13 @@ Memory memory;
 void* step_gc(NotRunningGC& gc_state, size_t size_in_bytes);
 void* step_gc(RunningGC& gc_state, size_t size_in_bytes);
 
+static int x = 0;
+
 void* step_gc(NotRunningGC& gc_state, size_t size_in_bytes) {
     uintptr_t aligned_addr = (gc_state.end + alignof(stella_object) - 1) & ~(alignof(stella_object) - 1);
     void* res = reinterpret_cast<void*>(aligned_addr);
+    std::memset(res, x + 'A', size_in_bytes);
+    x = ((x + 1) % ('Z' - 'A'));
     uintptr_t new_end = aligned_addr + size_in_bytes;
 
     if (new_end >= gc_state.limit) {
@@ -205,7 +223,9 @@ void gc_read_barrier(void *object, int field_index) {
     void* field_data = static_cast<stella_object*>(object)->object_fields[field_index];
     std::visit(overloaded{
         [field_data](NotRunningGC& gc) {
-            throw std::runtime_error("I expected that no dangling references are here WHEN NOT RUNNING?");
+            if (gc.points_from_space(field_data)) {
+                throw std::runtime_error("I expected that no dangling references are here WHEN NOT RUNNING?");
+            }
         },
         [field_data](RunningGC& gc) {
             if (gc.points_from_space(field_data)) {
