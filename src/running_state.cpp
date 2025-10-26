@@ -19,7 +19,7 @@ void* RunningGC::forward(void* root)
         if (fields == 0) {
             stella_object* next_as_stella = reinterpret_cast<stella_object*>(next);
             *next_as_stella = *stella;
-            // next = get_aligned_address(next + sizeof(stella_object));
+            next = get_aligned_address(next + sizeof(stella_object));
             return next_as_stella;
         }
         if (points_to_space(stella->object_fields[0])) {
@@ -34,7 +34,7 @@ void RunningGC::chase(stella_object* p)
 {
     do {
         std::uintptr_t q = next;
-        next             = next + sizeof(stella_object) + STELLA_OBJECT_HEADER_FIELD_COUNT(p->object_header) * sizeof(p->object_fields);
+        next             = get_aligned_address(next + sizeof(stella_object) + STELLA_OBJECT_HEADER_FIELD_COUNT(p->object_header) * sizeof(void*));
         stella_object* r = nullptr;
 
         stella_object* copy = reinterpret_cast<stella_object*>(q);

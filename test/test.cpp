@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 #include <cstddef>
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <variant>
 #include "src/memory.hpp"
@@ -62,7 +63,12 @@ protected:
     ASSERT_EQ(should_have_field_count, STELLA_OBJECT_HEADER_FIELD_COUNT(result->object_header));
   }
 
-  void* getStellaField(void* ptr, size_t field) {
+  void*& getStellaFieldWithReadBarrier(void* ptr, size_t field) {
+    memory.read_barrier(ptr, field);
+    return getStellaField(ptr, field);
+  }
+
+  void*& getStellaField(void* ptr, size_t field) {
     stella_object* result = reinterpret_cast<stella_object*>(ptr);
     return result->object_fields[field];
   }
@@ -147,7 +153,7 @@ TEST_F(MemoryTest80, SwitchedToRunningGCWithOneRoot) {
   ASSERT_LE(gc_state.limit, ToSpacePtrRange().second - SIZE_OF_Z); // Less Equal because of Alignment
 }
 
-TEST_F(MemoryTest80, ForwardingCorrectness) {
+TEST_F(MemoryTest80, ForwardingSimple) {
   size_t X_COUNTS_FIELDS = 1;
   size_t X_SIZE = sizeof(stella_object) + X_COUNTS_FIELDS * sizeof(void*);
 
@@ -168,10 +174,25 @@ TEST_F(MemoryTest80, ForwardingCorrectness) {
 
   ASSERT_EQ(old_x, x); // X was not forwarded, no cleaning yet
 
+  // MEMORY HERE IS LIKE:
+  //                   x                                   y 
+  // TO-SPACE   || STELLA_HEADER_X | pointer to y || STELLA_HEADER_Y || ... garbage ||;
+  // 
+  //
+  // FROM-SPACE || EMPTY           | EMPTY        || EMPTY           || ... EMPTY   ||;
+
   AllocateGarbage(SIZE_OF_Z);
+  // MEMORY SHOULD BE:
+  //                   old_x                               old_y 
+  // TO-SPACE   || STELLA_HEADER_X | pointer to y    || STELLA_HEADER_Y || ... garbage ||;
+  //
+  //                    x                                 new_y
+  // FROM-SPACE || STELLA_HEADER_X | pointer to old_y|| STELLA_HEADER_Y || ... EMPTY   ||;
 
   AssertGcIsRunning();
   RunningGC& gc_state = getRunningGC();
+
+  // check that x was forwarded
 
   ASSERT_NE(old_x, x); // X was must be forwarded because it is root
   ASSERT_TRUE(gc_state.points_from_space(old_x)); // old X is pointing to from space
@@ -189,4 +210,48 @@ TEST_F(MemoryTest80, ForwardingCorrectness) {
   ASSERT_EQ(gc_state.scan, ToSpacePtrRange().first); 
   ASSERT_LE(ToSpacePtrRange().first + X_COUNTS_FIELDS, gc_state.next); // X is the only one root. First allocation is always aligned.
   ASSERT_LE(gc_state.limit, ToSpacePtrRange().second - SIZE_OF_Z); // Less Equal because of Alignment
+}
+
+TEST_F(MemoryTest80, ForwardingCascade) {
+  void* x = AllocateStella(2, TAG_TUPLE); // x points to y, z
+  void* old_x = x;
+  void* y = AllocateStella(1, TAG_TUPLE); // y points to z
+  void* z = AllocateStella(1, TAG_TUPLE);
+
+  getStellaField(x, 0) = y;
+  getStellaField(x, 1) = z;
+  getStellaField(y, 0) = z;
+  getStellaField(z, 0) = nullptr;
+  memory.add_root(&x);
+  AssertGcIsNotRunning();
+
+  AllocateGarbage(30);
+
+  ASSERT_EQ(getStellaField(x, 0), y);
+  ASSERT_EQ(getStellaField(x, 1), z);
+  ASSERT_EQ(getStellaField(y, 0), z);
+
+  AllocateGarbage(30);
+  AssertGcIsRunning();
+
+  // Verify Y:
+  ASSERT_NE(x, old_x); 
+  AssertInToSpace(x);
+  VerifyStella(x, TAG_TUPLE, 2);
+  ASSERT_EQ(getStellaField(x, 0), y);
+  ASSERT_EQ(getStellaField(x, 1), z);
+
+  // Check Y:
+  uintptr_t old_scan = getRunningGC().scan; uintptr_t old_next = getRunningGC().next;
+  void* new_y = getStellaFieldWithReadBarrier(x, 0);
+  VerifyStella(new_y, TAG_TUPLE, 1);
+  ASSERT_NE(new_y, y);
+  AssertInToSpace(new_y);
+
+  // Check Z:
+  void* new_z_from_x = getStellaFieldWithReadBarrier(x, 1);
+  void* new_z_from_y = getStellaFieldWithReadBarrier(new_y, 0);
+  VerifyStella(new_z_from_x, TAG_TUPLE, 1);
+  VerifyStella(new_z_from_y, TAG_TUPLE, 1);
+  ASSERT_EQ(new_z_from_x, new_z_from_y);
 }

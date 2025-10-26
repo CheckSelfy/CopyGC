@@ -94,29 +94,48 @@ struct Memory {
 
     void* gc_alloc(size_t size_in_bytes)
     {
-        auto [res, new_state] = std::visit(overloaded([size_in_bytes, this](auto& gc_state) { return step_gc(gc_state, size_in_bytes, roots_); }), gc_state_);
-        std::visit(
-            overloaded(
-                [this](NotRunningGC& x) { gc_state_.emplace<NotRunningGC>(x); },
-                [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
-                [this](std::monostate& _) {}),
-            new_state);
-        return res;
+        if (std::holds_alternative<NotRunningGC>(gc_state_)) {
+            auto& not_running = std::get<NotRunningGC>(gc_state_);
+            auto [res, new_state] = step_gc(not_running, size_in_bytes, roots_);
+            std::visit(
+                overloaded(
+                    [this](NotRunningGC& x) { gc_state_.emplace<NotRunningGC>(x); },
+                    [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
+                    [this](std::monostate& _) {}),
+                new_state);
+            return res;
+        } else {
+            auto& running = std::get<RunningGC>(gc_state_);
+            auto [res, new_state] = step_gc(running, size_in_bytes, roots_);
+            std::visit(
+                overloaded(
+                    [this](NotRunningGC& x) { gc_state_.emplace<NotRunningGC>(x); },
+                    [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
+                    [this](std::monostate& _) {}),
+                new_state);
+            return res;
+        }
     }
 
     void read_barrier(void* object, int field_index)
     {
-        void* field_data = static_cast<stella_object*>(object)->object_fields[field_index];
+        void*& field_data = static_cast<stella_object*>(object)->object_fields[field_index];
         std::visit(
             overloaded{
-                [field_data](NotRunningGC& gc) {
+                [&field_data](NotRunningGC& gc) {
+                    if (!gc.points_from_space(field_data) && !gc.points_to_space(field_data)) {
+                        return; // not our pointer
+                    }
                     if (gc.points_from_space(field_data)) {
                         throw std::runtime_error("I expected that no dangling references are here WHEN NOT RUNNING?");
                     }
                 },
-                [field_data, field_index, object](RunningGC& gc) {
+                [&field_data, field_index, object](RunningGC& gc) {
+                    if (!gc.points_from_space(field_data) && !gc.points_to_space(field_data)) {
+                        return; // not our pointer
+                    }
                     if (gc.points_from_space(field_data)) {
-                        static_cast<stella_object*>(object)->object_fields[field_index] = gc.forward(field_data);
+                        field_data = gc.forward(field_data);
                     }
                 },
             },
