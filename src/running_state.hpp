@@ -17,12 +17,9 @@ public:
 
   void forward_roots(const std::vector<void **> &roots);
 
-
   void *forward(void *root);
 
   void chase(stella_object *p);
-
-  void step();
 
 public:
     std::uintptr_t scan;

@@ -21,11 +21,11 @@ struct StateBase {
     {}
 
     bool points_from_space(void* ptr) {
-        return from_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) <= from_space_end;
+        return from_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) < from_space_end;
     }
 
     bool points_to_space(void* ptr) {
-        return to_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) <= to_space_end;
+        return to_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) < to_space_end;
     }
 
     const std::uintptr_t from_space_bgn;
