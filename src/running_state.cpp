@@ -1,6 +1,7 @@
 #include "running_state.hpp"
 #include "src/not_running_state.hpp"
 #include "src/utility.hpp"
+#include "stella/runtime.h"
 #include <stdexcept>
 
 void RunningGC::forward_roots(const std::vector<void**>& roots)
@@ -15,7 +16,10 @@ void* RunningGC::forward(void* root)
         stella_object* stella = static_cast<stella_object*>(root);
         size_t fields         = STELLA_OBJECT_HEADER_FIELD_COUNT(stella->object_header);
         if (fields == 0) {
-            return root;
+            stella_object* next_as_stella = reinterpret_cast<stella_object*>(next);
+            *next_as_stella = *stella;
+            // next = get_aligned_address(next + sizeof(stella_object));
+            return next_as_stella;
         }
         if (points_to_space(stella->object_fields[0])) {
             return stella->object_fields[0];

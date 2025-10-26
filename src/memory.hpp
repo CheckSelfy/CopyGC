@@ -8,6 +8,7 @@
 #include "src/not_running_state.hpp"
 #include "src/running_state.hpp"
 #include "src/utility.hpp"
+#include "stella/runtime.h"
 
 using gc_extended_variant = std::variant<std::monostate, NotRunningGC, RunningGC>;
 
@@ -21,14 +22,12 @@ inline std::pair<void*, gc_extended_variant> step_gc(NotRunningGC& not_running, 
         RunningGC new_state = RunningGC(not_running.to_space_bgn, not_running.to_space_end, not_running.from_space_bgn, not_running.from_space_end);
         new_state.forward_roots(roots);
 
-        uintptr_t new_aligned_addr = get_aligned_address(new_state.limit);
+        uintptr_t new_aligned_addr = get_aligned_address(new_state.limit - size_in_bytes - alignof(stella_object) + 1);
         if (new_aligned_addr < new_state.next) {
             throw std::runtime_error("Out of memory");
         }
 
         new_state.limit = new_aligned_addr;
-
-        // memory_->gc_state_ = new_state;
 
         return std::make_pair(reinterpret_cast<void*>(new_aligned_addr), new_state);
     } else {
