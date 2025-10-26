@@ -7,7 +7,8 @@
 void RunningGC::forward_roots(const std::vector<void**>& roots)
 {
     for (void** root : roots) {
-        *root = forward(*root);
+        void* new_root = forward(*root);
+        *root = new_root;
     }
 }
 void* RunningGC::forward(void* root)

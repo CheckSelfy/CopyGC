@@ -114,9 +114,9 @@ struct Memory {
                         throw std::runtime_error("I expected that no dangling references are here WHEN NOT RUNNING?");
                     }
                 },
-                [field_data](RunningGC& gc) {
+                [field_data, field_index, object](RunningGC& gc) {
                     if (gc.points_from_space(field_data)) {
-                        gc.forward(field_data);
+                        static_cast<stella_object*>(object)->object_fields[field_index] = gc.forward(field_data);
                     }
                 },
             },
