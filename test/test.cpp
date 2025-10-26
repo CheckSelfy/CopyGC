@@ -44,7 +44,7 @@ protected:
   void AssertInFromSpace(void* x) {
     auto [lhs, rhs] = FromSpacePtrRange();
     ASSERT_LE(lhs, reinterpret_cast<uintptr_t>(x));
-    ASSERT_LE(reinterpret_cast<uintptr_t>(x), rhs);
+    ASSERT_LT(reinterpret_cast<uintptr_t>(x), rhs);
   }
 
   auto ToSpacePtrRange() {
@@ -54,7 +54,7 @@ protected:
   void AssertInToSpace(void* x) {
     auto [lhs, rhs] = ToSpacePtrRange();
     ASSERT_LE(lhs, reinterpret_cast<uintptr_t>(x));
-    ASSERT_LE(reinterpret_cast<uintptr_t>(x), rhs);
+    ASSERT_LT(reinterpret_cast<uintptr_t>(x), rhs);
   }
 
   void VerifyStella(void* ptr, TAG should_have_tag, size_t should_have_field_count) {
@@ -93,15 +93,13 @@ using MemoryTest30 = MemoryTest<30>;
 using MemoryTest80 = MemoryTest<80>;
 
 TEST_F(MemoryTest30, BaseAllocation) {
-  Memory<30> memory;
   memory.gc_alloc(30);
 }
 
-TEST_F(MemoryTest30, LotsOfAllocationAndNotFullMemoryFulfilled) {
-  Memory<250> memory;
-  void* x = memory.gc_alloc(70);
-  void* y = memory.gc_alloc(30);
-  void* z = memory.gc_alloc(90);
+TEST_F(MemoryTest80, LotsOfAllocationAndNotFullMemoryFulfilled) {
+  void* x = memory.gc_alloc(10);
+  void* y = memory.gc_alloc(20);
+  void* z = memory.gc_alloc(30);
   ASSERT_LE(x, y);
   ASSERT_LE(y, z);
 }
@@ -269,7 +267,7 @@ TEST_F(MemoryTest80, SelfReferencing) {
   AssertGcIsRunning();
 
   AssertInToSpace(x);
-  ASSERT_EQ(getStellaField(x, 0), x);
+  ASSERT_EQ(getStellaFieldWithReadBarrier(x, 0), x);
   ASSERT_EQ(getRunningGC().scan, ToSpacePtrRange().first);
   ASSERT_LE(getRunningGC().next, ToSpacePtrRange().first + sizeof(stella_object) + sizeof(void*) * 1);
 }
@@ -309,6 +307,10 @@ TEST_F(MemoryTest80, EndingOfGc) {
   // So, here, it should be fully scanned and Gc should stop
   AllocateGarbage(10);
   AssertGcIsNotRunning();
+
+  // Check if we can continue allocating
+  AllocateGarbage(10);
+  AssertGcIsNotRunning();
 }
 
 TEST_F(MemoryTest80, AllocationsDoNotChangeEachOther) {
@@ -336,4 +338,30 @@ TEST_F(MemoryTest80, AllocationsDoNotChangeEachOther) {
   for (char* ww = static_cast<char*>(w); ww != static_cast<char*>(w) + 10; ww++) {
     ASSERT_EQ(*ww, 'w');
   }
+}
+
+using MemoryTest170 = MemoryTest<170>;
+
+TEST_F(MemoryTest170, AnotherForwardingCascade) {
+  void* x = AllocateStella(3, TAG_TUPLE);
+  void* y = AllocateStella(2, TAG_TUPLE);
+  void* z = AllocateStella(3, TAG_TUPLE);
+  void* w = AllocateStella(2, TAG_TUPLE);
+  memory.add_root(&z);
+  getStellaFieldWithReadBarrier(x, 3) = x;
+  getStellaFieldWithReadBarrier(x, 1) = y;
+  getStellaFieldWithReadBarrier(y, 1) = z;
+  getStellaFieldWithReadBarrier(z, 1) = w;
+  AssertGcIsNotRunning();
+
+  AllocateGarbage(50);
+  AssertGcIsNotRunning();
+
+  AllocateGarbage(10);
+  AssertGcIsRunning();
+  
+  AssertInToSpace(z);
+  VerifyStella(z, TAG_TUPLE, 3);
+  void* new_w = getStellaFieldWithReadBarrier(z, 1);
+  VerifyStella(new_w, TAG_TUPLE, 2);
 }

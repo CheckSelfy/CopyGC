@@ -4,6 +4,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <stdexcept>
 #include <variant>
 
@@ -109,11 +110,11 @@ struct Memory {
     void assert_all_roots_in_to_space() {
         for (void** root: roots_) {
             if (std::holds_alternative<NotRunningGC>(gc_state_)) {
-                auto& not_running = std::get<NotRunningGC>(gc_state_);
-                assert(not_running.points_to_space(*root));
+                auto& gc = std::get<NotRunningGC>(gc_state_);
+                assert(!gc.points_from_space(*root) && !gc.points_to_space(*root) || gc.points_to_space(*root));
             } else {
-                auto& running = std::get<RunningGC>(gc_state_);
-                assert(running.points_to_space(*root));
+                auto& gc = std::get<RunningGC>(gc_state_);
+                assert(!gc.points_from_space(*root) && !gc.points_to_space(*root) || gc.points_to_space(*root));
             }
         }
     }
@@ -129,6 +130,7 @@ struct Memory {
                     [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
                     [this](std::monostate& _) {}),
                 new_state);
+            assert_all_roots_in_to_space();
             return res;
         } else {
             auto& running = std::get<RunningGC>(gc_state_);
@@ -139,6 +141,7 @@ struct Memory {
                     [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
                     [this](std::monostate& _) {}),
                 new_state);
+            assert_all_roots_in_to_space();
             return res;
         }
     }

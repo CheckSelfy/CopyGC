@@ -44,7 +44,7 @@ void RunningGC::chase(stella_object* p)
             if (points_from_space(copy->object_fields[i])) {
                 stella_object* subfield = static_cast<stella_object*>(copy->object_fields[i]);
                 size_t fields           = STELLA_OBJECT_HEADER_FIELD_COUNT(subfield->object_header);
-                if (fields != 0 && !points_to_space(subfield->object_fields[0])) {
+                if (fields != 0 && !points_to_space(subfield->object_fields[0]) && subfield != p) {
                     r = subfield;
                 }
             }
