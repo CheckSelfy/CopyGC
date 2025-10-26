@@ -4,6 +4,7 @@ set(CMAKE_C_COMPILER gcc)
 set(CMAKE_CXX_COMPILER g++)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 23) 
+set(CMAKE_BUILD_TYPE DEBUG)
 # add_definitions(-DSTELLA_DEBUG)
 
 project(gc_copy_iterative_impl)
@@ -23,7 +24,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SOURCES
     stella/runtime.c
     src/gc.cpp
-    src/not_running_state.cpp
     src/running_state.cpp
 )
 

@@ -1,11 +1,66 @@
 #pragma once
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <stdexcept>
+#include <variant>
 
 #include "src/not_running_state.hpp"
 #include "src/running_state.hpp"
 #include "src/utility.hpp"
+
+using gc_extended_variant = std::variant<std::monostate, NotRunningGC, RunningGC>;
+
+inline std::pair<void*, gc_extended_variant> step_gc(NotRunningGC& not_running, size_t size_in_bytes, const std::vector<void**>& roots)
+{
+    uintptr_t aligned_addr = get_aligned_address(not_running.end_);
+    void* res              = reinterpret_cast<void*>(aligned_addr);
+    uintptr_t new_end      = aligned_addr + size_in_bytes;
+
+    if (new_end >= not_running.limit_) {
+        RunningGC new_state = RunningGC(not_running.to_space_bgn, not_running.to_space_end, not_running.from_space_bgn, not_running.from_space_end);
+        new_state.forward_roots(roots);
+
+        uintptr_t new_aligned_addr = get_aligned_address(new_state.limit);
+        if (new_aligned_addr < new_state.next) {
+            throw std::runtime_error("Out of memory");
+        }
+
+        new_state.limit = new_aligned_addr;
+
+        // memory_->gc_state_ = new_state;
+
+        return std::make_pair(reinterpret_cast<void*>(new_aligned_addr), new_state);
+    } else {
+        not_running.end_ = new_end;
+        return std::make_pair(res, std::monostate{});
+    }
+}
+
+inline std::pair<void*, gc_extended_variant> step_gc(RunningGC& g, size_t size_in_bytes, const std::vector<void**>& roots)
+{
+    stella_object* object = reinterpret_cast<stella_object*>(g.scan);
+    uintptr_t new_scan    = reinterpret_cast<std::uintptr_t>(g.forward(object));
+    g.scan                = new_scan;
+    if (g.scan == g.next) {
+        NotRunningGC new_state       = NotRunningGC(g.to_space_bgn, g.to_space_end, g.from_space_bgn, g.from_space_end, g.scan, g.limit);
+        auto [result, new_new_state] = step_gc(new_state, size_in_bytes, roots);
+        if (std::holds_alternative<std::monostate>(new_new_state)) {
+            return std::make_pair(result, new_state);
+        } else {
+            return std::make_pair(result, new_new_state);
+        }
+    }
+
+    uintptr_t aligned_addr = get_aligned_address(g.limit);
+    if (aligned_addr < g.next) {
+        throw std::runtime_error("Out of memory");
+    }
+
+    g.limit = aligned_addr;
+
+    return std::make_pair(reinterpret_cast<void*>(aligned_addr), std::monostate{});
+}
 
 template <size_t AllocSize>
 struct Memory {
@@ -13,13 +68,12 @@ struct Memory {
         : m1_()
         , m2_()
         , gc_state_(NotRunningGC(
-            reinterpret_cast<uintptr_t>(m1_.begin()),
-            reinterpret_cast<uintptr_t>(m1_.end()),
-            reinterpret_cast<uintptr_t>(m2_.begin()),
-            reinterpret_cast<uintptr_t>(m2_.end()),
-            reinterpret_cast<uintptr_t>(m2_.begin()),
-            reinterpret_cast<uintptr_t>(m2_.end())
-        ))
+              reinterpret_cast<uintptr_t>(m1_.begin()),
+              reinterpret_cast<uintptr_t>(m1_.end()),
+              reinterpret_cast<uintptr_t>(m2_.begin()),
+              reinterpret_cast<uintptr_t>(m2_.end()),
+              reinterpret_cast<uintptr_t>(m2_.begin()),
+              reinterpret_cast<uintptr_t>(m2_.end())))
     {
     }
 
@@ -39,8 +93,16 @@ struct Memory {
         }
     }
 
-    void* gc_alloc(size_t size_in_bytes) {
-        return std::visit(overloaded([size_in_bytes, this](auto& gc_state) {return gc_state.step_gc(size_in_bytes, roots_);}), gc_state_);
+    void* gc_alloc(size_t size_in_bytes)
+    {
+        auto [res, new_state] = std::visit(overloaded([size_in_bytes, this](auto& gc_state) { return step_gc(gc_state, size_in_bytes, roots_); }), gc_state_);
+        std::visit(
+            overloaded(
+                [this](NotRunningGC& x) { gc_state_.emplace<NotRunningGC>(x); },
+                [this](RunningGC& x) { gc_state_.emplace<RunningGC>(x); },
+                [this](std::monostate& _) {}),
+            new_state);
+        return res;
     }
 
     void read_barrier(void* object, int field_index)

@@ -13,13 +13,10 @@ public:
       limit(reinterpret_cast<uintptr_t>(to_space_end))
     {}
 
-  RunningGC(const RunningGC &other);
-
-  RunningGC &operator=(const RunningGC &other);
+  RunningGC(const RunningGC& other) : StateBase(static_cast<const StateBase&>(other)), scan(other.scan), next(other.next), limit(other.limit) {}
 
   void forward_roots(const std::vector<void **> &roots);
 
-  void* step_gc(size_t size_in_bytes, const std::vector<void**>& roots);
 
   void *forward(void *root);
 

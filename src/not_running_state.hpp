@@ -12,10 +12,7 @@ struct NotRunningGC : StateBase {
       limit_(reinterpret_cast<uintptr_t>(limit))
     {}
 
-
-    void* step_gc(size_t size_in_bytes, const std::vector<void**>& roots);
-
-    NotRunningGC& operator=(const NotRunningGC& other);
+    NotRunningGC(const NotRunningGC& other) : StateBase(static_cast<const StateBase&>(other)), end_(other.end_), limit_(other.limit_) {}
 
     std::uintptr_t end_;
     std::uintptr_t limit_;

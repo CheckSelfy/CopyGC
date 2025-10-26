@@ -48,24 +48,3 @@ void RunningGC::chase(stella_object* p)
         p                   = r;
     } while (p != nullptr);
 }
-
-void* RunningGC::step_gc(size_t size_in_bytes, const std::vector<void**>& roots)
-{
-    stella_object* object = reinterpret_cast<stella_object*>(scan);
-    uintptr_t new_scan    = reinterpret_cast<std::uintptr_t>(forward(object));
-    scan                  = new_scan;
-    if (scan == next) {
-        NotRunningGC new_state = NotRunningGC(to_space_bgn, to_space_end, from_space_bgn, from_space_end, scan, limit);
-        void* result           = new_state.step_gc(size_in_bytes, roots);
-        return result;
-    }
-
-    uintptr_t aligned_addr = get_aligned_address(limit);
-    if (aligned_addr < next) {
-        throw std::runtime_error("Out of memory");
-    }
-
-    limit = aligned_addr;
-
-    return reinterpret_cast<void*>(aligned_addr);
-}
