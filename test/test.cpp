@@ -292,3 +292,48 @@ TEST_F(MemoryTest80, SmallCircle) {
   ASSERT_EQ(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(x, 0), 0), x);
   ASSERT_EQ(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(getStellaFieldWithReadBarrier(x, 0), 0), 0), getStellaFieldWithReadBarrier(x, 0));
 }
+
+
+TEST_F(MemoryTest80, EndingOfGc) {
+  void* x = AllocateStella(1, TAG_TUPLE);
+  memory.add_root(&x);
+
+  AllocateGarbage(30);
+  AssertGcIsNotRunning();
+  AllocateGarbage(30);
+  AssertGcIsNotRunning();
+  AllocateGarbage(10);
+  AssertGcIsRunning();
+
+  // We need to scan only x.
+  // So, here, it should be fully scanned and Gc should stop
+  AllocateGarbage(10);
+  AssertGcIsNotRunning();
+}
+
+TEST_F(MemoryTest80, AllocationsDoNotChangeEachOther) {
+  void* x = AllocateGarbage(10);
+  memset(x, 'x', 10);
+  void* y = AllocateGarbage(10);
+  memset(y, 'y', 10);
+  void* z = AllocateGarbage(10);
+  memset(z, 'z', 10);
+  void* w = AllocateGarbage(10);
+  memset(w, 'w', 10);
+
+  for (char* xx = static_cast<char*>(x); xx != static_cast<char*>(x) + 10; xx++) {
+    ASSERT_EQ(*xx, 'x');
+  }
+
+  for (char* yy = static_cast<char*>(y); yy != static_cast<char*>(y) + 10; yy++) {
+    ASSERT_EQ(*yy, 'y');
+  }
+
+  for (char* zz = static_cast<char*>(z); zz != static_cast<char*>(z) + 10; zz++) {
+    ASSERT_EQ(*zz, 'z');
+  }
+
+  for (char* ww = static_cast<char*>(w); ww != static_cast<char*>(w) + 10; ww++) {
+    ASSERT_EQ(*ww, 'w');
+  }
+}
