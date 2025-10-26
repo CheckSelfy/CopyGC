@@ -18,7 +18,7 @@
 #ifdef MAX_ALLOC_SIZE
 Memory<MAX_ALLOC_SIZE> memory;
 #else
-Memory<512 * 1024> memory; // 512KiB default value
+Memory<512 * 1024 * 1024> memory; // 512KiB default value
 #endif
 
 extern "C" 

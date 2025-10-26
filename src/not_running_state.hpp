@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/state_base.hpp"
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -10,7 +11,11 @@ struct NotRunningGC : StateBase {
       : StateBase(from_space_bgn, from_space_end, to_space_bgn, to_space_end), 
       end_(reinterpret_cast<uintptr_t>(end)),
       limit_(reinterpret_cast<uintptr_t>(limit))
-    {}
+    {
+      assert(to_space_bgn <= end_);
+      assert(end_ <= limit_);
+      assert(limit_ <= to_space_end);
+    }
 
     NotRunningGC(const NotRunningGC& other) : StateBase(static_cast<const StateBase&>(other)), end_(other.end_), limit_(other.limit_) {}
 

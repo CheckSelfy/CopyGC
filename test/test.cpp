@@ -10,12 +10,60 @@
 #include "stella/gc.h"
 #include "stella/runtime.h"
 
-TEST(Memory, BaseAllocation) {
-  Memory<50> memory;
+template <size_t MEMORY_SIZE>
+struct MemoryTest : public ::testing::Test {
+protected:
+  void SetUp() {
+  }
+
+  void TearDown() {
+    memory.clear();
+  }
+
+  void AssertGcIsNotRunning() {
+    ASSERT_TRUE(std::holds_alternative<NotRunningGC>(memory.gc_state_));
+  }
+
+  RunningGC& getNotRunningGC() {
+    return std::get<NotRunningGC>(memory.gc_state_);
+  }
+
+  void AssertGcIsRunning() {
+    ASSERT_TRUE(std::holds_alternative<RunningGC>(memory.gc_state_));
+  }
+
+  RunningGC& getRunningGC() {
+    return std::get<RunningGC>(memory.gc_state_);
+  }
+
+  auto FromSpacePtrRange() {
+    return (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.from_space_bgn, x.from_space_end);}), memory.gc_state_));
+  }
+
+  auto ToSpacePtrRange() {
+    return (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.to_space_bgn, x.to_space_end);}), memory.gc_state_));
+  }
+
+  void* allocate_stella(size_t fields_count, TAG tag) {
+    void* x = memory.gc_alloc(fields_count);
+    STELLA_OBJECT_INIT_TAG(static_cast<stella_object*>(x), tag);
+    STELLA_OBJECT_INIT_FIELDS_COUNT(static_cast<stella_object*>(x), fields_count);
+    return x;
+  }
+
+public:
+  Memory<MEMORY_SIZE> memory;
+};
+
+using MemoryTest30 = MemoryTest<30>;
+using MemoryTest80 = MemoryTest<80>;
+
+TEST_F(MemoryTest30, BaseAllocation) {
+  Memory<30> memory;
   memory.gc_alloc(30);
 }
 
-TEST(Memory, LotsOfAllocationAndNotFullMemoryFulfilled) {
+TEST_F(MemoryTest30, LotsOfAllocationAndNotFullMemoryFulfilled) {
   Memory<250> memory;
   void* x = memory.gc_alloc(70);
   void* y = memory.gc_alloc(30);
@@ -24,59 +72,52 @@ TEST(Memory, LotsOfAllocationAndNotFullMemoryFulfilled) {
   ASSERT_LE(y, z);
 }
 
-TEST(Memory, SwitchedToRunningGC) {
-  Memory<80> memory;
+TEST_F(MemoryTest80, SwitchedToRunningGC) {
   void* x = memory.gc_alloc(70);
 
-  ASSERT_TRUE(std::holds_alternative<NotRunningGC>(memory.gc_state_));
+  AssertGcIsNotRunning();
 
-  auto old_from_space = (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.from_space_bgn, x.from_space_end);}), memory.gc_state_));
-  auto old_to_space = (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.to_space_bgn, x.to_space_end);}), memory.gc_state_));
+  auto old_from_space = FromSpacePtrRange();
+  auto old_to_space = ToSpacePtrRange();
 
   size_t SIZE_OF_Y = 30;
 
   void* y = memory.gc_alloc(SIZE_OF_Y);
 
-  auto new_from_space = (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.from_space_bgn, x.from_space_end);}), memory.gc_state_));
-  auto new_to_space = (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.to_space_bgn, x.to_space_end);}), memory.gc_state_));
+  AssertGcIsRunning();
+  ASSERT_EQ(old_from_space, ToSpacePtrRange());
+  ASSERT_EQ(old_to_space, FromSpacePtrRange());
 
-
-  ASSERT_TRUE(std::holds_alternative<RunningGC>(memory.gc_state_));
-  ASSERT_EQ(old_from_space, new_to_space);
-  ASSERT_EQ(old_to_space, new_from_space);
-
-  RunningGC& gc_state = std::get<RunningGC>(memory.gc_state_);
-  ASSERT_EQ(gc_state.scan, new_to_space.first); // No roots
-  ASSERT_EQ(gc_state.next, new_to_space.first);
-  ASSERT_LE(gc_state.limit, new_to_space.second - SIZE_OF_Y); // Less Equal because of Alignment
+  RunningGC& gc_state = getRunningGC();
+  ASSERT_EQ(gc_state.scan, ToSpacePtrRange().first); // No roots
+  ASSERT_EQ(gc_state.next, ToSpacePtrRange().first);
+  ASSERT_LE(gc_state.limit, ToSpacePtrRange().second - SIZE_OF_Y); // Less Equal because of Alignment
 }
 
-TEST(Memory, SwitchedToRunningGCWithOneRoot) {
-  Memory<80> memory;
+TEST_F(MemoryTest80, SwitchedToRunningGCWithOneRoot) {
   size_t X_COUNTS_FIELDS = 3;
   size_t X_SIZE = sizeof(stella_object) + X_COUNTS_FIELDS * sizeof(void*);
+  size_t SIZE_OF_GARGABE = 45;
   size_t SIZE_OF_Z = 30;
 
-  void* x = memory.gc_alloc(X_SIZE);
-  STELLA_OBJECT_INIT_TAG(static_cast<stella_object*>(x), TAG_TUPLE);
-  STELLA_OBJECT_INIT_FIELDS_COUNT(static_cast<stella_object*>(x), X_COUNTS_FIELDS);
+  ASSERT_LE(X_SIZE + SIZE_OF_GARGABE, 80) << "Bad test description, check conditions"; 
+  ASSERT_GE(X_SIZE + SIZE_OF_GARGABE + SIZE_OF_Z, 80) << "Bad test description, check conditions"; 
+
+  void* x = allocate_stella(X_COUNTS_FIELDS, TAG_TUPLE);
   memory.add_root(&x);
-  ASSERT_TRUE(std::holds_alternative<NotRunningGC>(memory.gc_state_));
 
-  ASSERT_EQ(memory.roots_.size(), 1);
+  memory.gc_alloc(SIZE_OF_GARGABE);
 
-  void* y = memory.gc_alloc(30);
-  ASSERT_TRUE(std::holds_alternative<NotRunningGC>(memory.gc_state_));
+  AssertGcIsNotRunning();
 
   void* z = memory.gc_alloc(SIZE_OF_Z);
 
-  ASSERT_TRUE(std::holds_alternative<RunningGC>(memory.gc_state_));
-  RunningGC& gc_state = std::get<RunningGC>(memory.gc_state_);
-  auto new_to_space = (std::visit(overloaded([](StateBase& x) {return std::make_pair(x.to_space_bgn, x.to_space_end);}), memory.gc_state_));
+  AssertGcIsRunning();
+  RunningGC& gc_state = getRunningGC();
 
-  ASSERT_EQ(gc_state.scan, new_to_space.first); 
-  ASSERT_LE(new_to_space.first + X_COUNTS_FIELDS, gc_state.next); // X is the only one root. First allocation is always aligned.
-  ASSERT_LE(gc_state.limit, new_to_space.second - SIZE_OF_Z); // Less Equal because of Alignment
+  ASSERT_EQ(gc_state.scan, ToSpacePtrRange().first); 
+  ASSERT_LE(ToSpacePtrRange().first + X_COUNTS_FIELDS, gc_state.next); // X is the only one root. First allocation is always aligned.
+  ASSERT_LE(gc_state.limit, ToSpacePtrRange().second - SIZE_OF_Z); // Less Equal because of Alignment
 }
 
 TEST(Memory, ForwardingCorrectness) {

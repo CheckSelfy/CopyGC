@@ -123,6 +123,18 @@ struct Memory {
             gc_state_);
     }
 
+    void clear() {
+        m1_.fill(std::byte{0});
+        m1_.fill(std::byte{0});
+        gc_state_.emplace<NotRunningGC>(
+              reinterpret_cast<uintptr_t>(m1_.begin()),
+              reinterpret_cast<uintptr_t>(m1_.end()),
+              reinterpret_cast<uintptr_t>(m2_.begin()),
+              reinterpret_cast<uintptr_t>(m2_.end()),
+              reinterpret_cast<uintptr_t>(m2_.begin()),
+              reinterpret_cast<uintptr_t>(m2_.end()));
+        roots_.clear();
+    }
 
     std::array<std::byte, AllocSize> m1_;
     std::array<std::byte, AllocSize> m2_;
