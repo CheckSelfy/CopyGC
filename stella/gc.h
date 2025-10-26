@@ -14,7 +14,6 @@
 #define GC_WRITE_BARRIER(object, field_index, contents, write_code) (gc_write_barrier(object, field_index, contents), write_code) // NO BARRIER
 /** This value is used for describing, how big memory part will be
  */
-#define MAX_ALLOC_SIZE (512 * 1024 * 1024)  
 
 /** Allocate an object on the heap of AT LEAST size_in_bytes bytes.
  * If necessary, this should start/continue garbage collection.

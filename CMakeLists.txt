@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 
-set(CMAKE_C_COMPILER clang)
-set(CMAKE_CXX_COMPILER clang++)
+set(CMAKE_C_COMPILER gcc)
+set(CMAKE_CXX_COMPILER g++)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 23) 
+# add_definitions(-DSTELLA_DEBUG)
 
 project(gc_copy_iterative_impl)
 
@@ -22,12 +23,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SOURCES
     stella/runtime.c
     src/gc.cpp
-    stella/stella_program.c
+    src/not_running_state.cpp
+    src/running_state.cpp
 )
 
 include_directories(.)
 
-add_executable(myapp ${SOURCES})
+add_executable(myapp ${SOURCES} stella/stella_program.c)
 
 enable_testing()
 

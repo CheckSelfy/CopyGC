@@ -1,0 +1,28 @@
+#pragma once
+#include <cstdint>
+
+struct StateBase {
+    StateBase(
+        uintptr_t from_space_bgn,
+        uintptr_t from_space_end,
+        uintptr_t to_space_bgn,
+        uintptr_t to_space_en
+    ) :
+    from_space_bgn(reinterpret_cast<uintptr_t>(from_space_bgn)),
+    from_space_end(reinterpret_cast<uintptr_t>(from_space_end)),
+    to_space_bgn(reinterpret_cast<uintptr_t>(to_space_bgn)),
+    to_space_end(reinterpret_cast<uintptr_t>(to_space_en)) {}
+
+    bool points_from_space(void* ptr) {
+        return from_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) <= from_space_end;
+    }
+
+    bool points_to_space(void* ptr) {
+        return to_space_bgn <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) <= to_space_end;
+    }
+
+    const std::uintptr_t from_space_bgn;
+    const std::uintptr_t from_space_end;
+    const std::uintptr_t to_space_bgn;
+    const std::uintptr_t to_space_end;
+};
