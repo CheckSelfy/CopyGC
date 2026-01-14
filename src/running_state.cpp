@@ -7,49 +7,35 @@
 void RunningGC::forward_roots(const std::vector<void**>& roots)
 {
     for (void** root : roots) {
-        void* new_root = forward(*root);
-        *root = new_root;
+        if (points_from_space(*root) || points_to_space(*root)) {
+            void* new_root = forward(*root);
+            *root = new_root;
+        }
     }
 }
-void* RunningGC::forward(void* root)
+[[nodiscard]] void* RunningGC::forward(void* root)
 {
     if (points_from_space(root)) {
-        stella_object* stella = static_cast<stella_object*>(root);
-        size_t fields         = STELLA_OBJECT_HEADER_FIELD_COUNT(stella->object_header);
-        if (fields == 0) {
-            stella_object* next_as_stella = reinterpret_cast<stella_object*>(next);
-            *next_as_stella = *stella;
-            next = get_aligned_address(next + sizeof(stella_object));
-            return next_as_stella;
+        stella_object* src = static_cast<stella_object*>(root);
+        size_t fields_cnt         = STELLA_OBJECT_HEADER_FIELD_COUNT(src->object_header);
+        assert(fields_cnt > 0);
+
+        if (points_to_space(src->object_fields[0])) {
+            return src->object_fields[0];
         }
-        if (points_to_space(stella->object_fields[0])) {
-            return stella->object_fields[0];
+
+        uintptr_t new_next = next + sizeof(stella_object*) + sizeof(void*) * fields_cnt;
+        if (new_next > limit) {
+            throw std::runtime_error("OOM while forwarding");
         }
-        chase(static_cast<stella_object*>(root));
-        return stella->object_fields[0];
+        stella_object* dst = reinterpret_cast<stella_object*>(next);
+        dst->object_header = src->object_header;
+        for (std::size_t field_idx = 0; field_idx < fields_cnt; field_idx++) {
+            dst->object_fields[field_idx] = src->object_fields[field_idx];
+        }
+        src->object_fields[0] = dst;
+        next = new_next;
+        return src->object_fields[0];
     }
     return root;
-}
-void RunningGC::chase(stella_object* p)
-{
-    do {
-        std::uintptr_t q = next;
-        next             = get_aligned_address(next + sizeof(stella_object) + STELLA_OBJECT_HEADER_FIELD_COUNT(p->object_header) * sizeof(void*));
-        stella_object* r = nullptr;
-
-        stella_object* copy = reinterpret_cast<stella_object*>(q);
-        copy->object_header = p->object_header;
-        for (size_t i = 0; i < STELLA_OBJECT_HEADER_FIELD_COUNT(p->object_header); i++) {
-            copy->object_fields[i] = p->object_fields[i];
-            if (points_from_space(copy->object_fields[i])) {
-                stella_object* subfield = static_cast<stella_object*>(copy->object_fields[i]);
-                size_t fields           = STELLA_OBJECT_HEADER_FIELD_COUNT(subfield->object_header);
-                if (fields != 0 && !points_to_space(subfield->object_fields[0]) && subfield != p) {
-                    r = subfield;
-                }
-            }
-        }
-        p->object_fields[0] = copy;
-        p                   = r;
-    } while (p != nullptr);
 }

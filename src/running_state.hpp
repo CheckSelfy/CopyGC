@@ -15,11 +15,11 @@ public:
 
   RunningGC(const RunningGC& other) : StateBase(static_cast<const StateBase&>(other)), scan(other.scan), next(other.next), limit(other.limit) {}
 
+  void force_roots(std::vector<void **> &roots);
+
   void forward_roots(const std::vector<void **> &roots);
 
   void *forward(void *root);
-
-  void chase(stella_object *p);
 
 public:
     std::uintptr_t scan;
