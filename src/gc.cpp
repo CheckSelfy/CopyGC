@@ -95,7 +95,7 @@ void print_gc_alloc_stats()
     std::cout << "Number of read barriers: " << memory.reads_barriers << std::endl;
     std::cout << "Total number of ended GC cycles: " << memory.total_cycles << std::endl;
 
-    print_gc_state();
+    // print_gc_state();
 }
 
 void print_gc_memory(uintptr_t from, uintptr_t to)
