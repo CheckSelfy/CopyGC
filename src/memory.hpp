@@ -1,70 +1,14 @@
 #pragma once
-#include <algorithm>
 #include <cassert>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
-#include <variant>
+#include <vector>
 
 #include "src/not_running_state.hpp"
 #include "src/running_state.hpp"
-#include "src/state_base.hpp"
-#include "src/utility.hpp"
 #include "stella/runtime.h"
-
-// using gc_extended_variant = std::variant<std::monostate, NotRunningGC, RunningGC>;
-
-// inline std::pair<void*, gc_extended_variant> step_gc(NotRunningGC& not_running, size_t size_in_bytes, const std::vector<void**>& roots)
-// {
-//     uintptr_t aligned_addr = get_aligned_address_up(not_running.end_);
-//     void* res              = reinterpret_cast<void*>(aligned_addr);
-//     uintptr_t new_end      = aligned_addr + size_in_bytes;
-
-//     if (new_end >= not_running.limit_) {
-//         RunningGC new_state = RunningGC(not_running.to_space_bgn, not_running.to_space_end, not_running.from_space_bgn, not_running.from_space_end);
-//         new_state.forward_roots(roots);
-
-//         uintptr_t new_aligned_addr = get_aligned_address_up(new_state.limit - (size_in_bytes + alignof(stella_object) - 1));
-//         if (new_aligned_addr < new_state.next) {
-//             throw std::runtime_error("Out of memory");
-//         }
-
-//         new_state.limit = new_aligned_addr;
-
-//         return std::make_pair(reinterpret_cast<void*>(new_aligned_addr), new_state);
-//     } else {
-//         not_running.end_ = new_end;
-//         return std::make_pair(res, std::monostate{});
-//     }
-// }
-
-// inline std::pair<void*, gc_extended_variant> step_gc(RunningGC& g, size_t size_in_bytes, const std::vector<void**>& roots)
-// {
-//     stella_object* res = reinterpret_cast<stella_object*>(g.scan);
-//     uintptr_t new_scan    = reinterpret_cast<uintptr_t>(g.forward(res));
-//     g.scan =
-//         new_scan + sizeof(stella_object) + sizeof(void*) * STELLA_OBJECT_HEADER_FIELD_COUNT(reinterpret_cast<stella_object*>(g.forward(res))->object_header);
-//     if (g.scan == g.next) {
-//         NotRunningGC new_state       = NotRunningGC(g.from_space_bgn, g.from_space_end, g.to_space_bgn, g.to_space_end, g.scan, g.limit);
-//         auto [result, new_new_state] = step_gc(new_state, size_in_bytes, roots);
-//         if (std::holds_alternative<std::monostate>(new_new_state)) {
-//             return std::make_pair(result, new_state);
-//         } else {
-//             return std::make_pair(result, new_new_state);
-//         }
-//     }
-
-//     uintptr_t aligned_addr = get_aligned_address_up(g.limit);
-//     if (aligned_addr < g.next) {
-//         throw std::runtime_error("Out of memory");
-//     }
-
-//     g.limit = aligned_addr;
-
-//     return std::make_pair(reinterpret_cast<void*>(aligned_addr), std::monostate{});
-// }
 
 template <size_t AllocSize>
 struct Memory {
@@ -89,6 +33,7 @@ struct Memory {
         roots_.push_back(object);
     }
 
+    // As far as I seen, roots are added and popped from stack in 'stack' way, so we always delete the last element.
     void pop_root(void** object)
     {
         if (roots_.empty()) {
@@ -102,6 +47,7 @@ struct Memory {
         }
     }
 
+    // Attempt to reclaim `size_in_bytes` bytes from Memory while GC is not Running.
     void* try_alloc_when_not_running(size_t size_in_bytes)
     {
         assert(!is_running_);
@@ -115,6 +61,8 @@ struct Memory {
         }
     }
 
+    // Attempt to reclaim `size_in_bytes` bytes from Memory while GC is Running.
+    // From lectures, GC attempts to `scan` one element for one allocation
     void* try_alloc_when_running(size_t size_in_bytes)
     {
         uintptr_t new_limit = running_.limit - size_in_bytes;
@@ -126,7 +74,7 @@ struct Memory {
         // forward one object;
         assert(running_.scan < running_.next);
         stella_object* target = reinterpret_cast<stella_object*>(running_.scan);
-        size_t field_cnt = STELLA_OBJECT_HEADER_FIELD_COUNT(target->object_header);
+        size_t field_cnt      = STELLA_OBJECT_HEADER_FIELD_COUNT(target->object_header);
         running_.scan         = running_.scan + sizeof(stella_object) + sizeof(void*) * field_cnt;
 
         for (std::size_t field_idx = 0; field_idx < field_cnt; field_idx++) {
@@ -145,6 +93,7 @@ struct Memory {
         return reinterpret_cast<void*>(new_limit);
     }
 
+    // General method-orchestrator for allocation
     void* gc_alloc(size_t size_in_bytes)
     {
         if (!is_running_) {
@@ -170,7 +119,7 @@ struct Memory {
                 objects_allocated += 1;
                 bytes_allocated += size_in_bytes;
                 return try_alloc_when_running(size_in_bytes);
-            } 
+            }
         } else {
             objects_allocated += 1;
             bytes_allocated += size_in_bytes;
@@ -178,6 +127,8 @@ struct Memory {
         }
     }
 
+    // Read barrier: when GC is running, it is possible that we are reading not-forwarded-yet-field in forwarded element.
+    // So, barrier forces forwarding 
     void read_barrier(void* object, int field_index)
     {
         reads += 1;
@@ -193,7 +144,9 @@ struct Memory {
         field_data = running_.forward(field_data);
     }
 
-    void write_barrier(void *object, int field_index, void *contents) {
+    // In this type of GC, write barriers does not need
+    void write_barrier(void* object, int field_index, void* contents)
+    {
         writes += 1;
     }
 

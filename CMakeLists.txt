@@ -19,7 +19,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SOURCES
     stella/runtime.c
     src/gc.cpp
-    src/running_state.cpp
 )
 
 include_directories(.)

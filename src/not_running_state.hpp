@@ -2,9 +2,7 @@
 
 #include "src/state_base.hpp"
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
-#include <vector>
 
 struct NotRunningGC : StateBase {
     NotRunningGC(uintptr_t from_space_bgn, uintptr_t from_space_end, uintptr_t to_space_bgn, uintptr_t to_space_end, uintptr_t end, uintptr_t limit)

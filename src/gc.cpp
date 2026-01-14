@@ -14,36 +14,40 @@ Memory<MAX_ALLOC_SIZE> memory;
 Memory<8 * (1 << 10)> memory; // 8KiB default value
 #endif
 
-extern "C" 
-{
+extern "C" {
 
-void* gc_alloc(size_t size_in_bytes) {
+void* gc_alloc(size_t size_in_bytes)
+{
     return memory.gc_alloc(size_in_bytes);
 }
 
 
 /** GC-specific code which must be executed on each READ operation.
  */
-void gc_read_barrier(void *object, int field_index) {
+void gc_read_barrier(void* object, int field_index)
+{
     memory.read_barrier(object, field_index);
 }
 
 /** GC-specific code which must be executed on each WRITE operation
  * (except object field initialization).
  */
-void gc_write_barrier(void *object, int field_index, void *contents) {
+void gc_write_barrier(void* object, int field_index, void* contents)
+{
     memory.write_barrier(object, field_index, contents);
 }
 
 /** Push a reference to a root (variable) on the GC's stack of roots.
  */
-void gc_push_root(void **object) {
+void gc_push_root(void** object)
+{
     memory.add_root(object);
 }
 /** Pop a reference to a root (variable) on the GC's stack of roots.
  * The argument must be at the top of the stack.
  */
-void gc_pop_root(void **object) {
+void gc_pop_root(void** object)
+{
     memory.pop_root(object);
 }
 
@@ -55,27 +59,28 @@ void gc_pop_root(void **object) {
  * 4. Number of read/write barrier triggers.
  * 5. Total number of GC cycles (for each generation, if applicable).
  */
-void print_gc_alloc_stats() {
-    size_t objects_allocated = 0;
-    size_t bytes_allocated = 0;
+void print_gc_alloc_stats()
+{
+    size_t objects_allocated     = 0;
+    size_t bytes_allocated       = 0;
     uintptr_t max_residency_addr = 0;
-    size_t max_residency_bytes = 0;
-    
-    uintptr_t from = memory.is_running_ ? memory.running_.to_space_bgn: memory.not_running_.to_space_bgn;
-    uintptr_t to = memory.is_running_ ? memory.running_.to_space_end: memory.not_running_.to_space_end;
+    size_t max_residency_bytes   = 0;
+
+    uintptr_t from = memory.is_running_ ? memory.running_.to_space_bgn : memory.not_running_.to_space_bgn;
+    uintptr_t to   = memory.is_running_ ? memory.running_.to_space_end : memory.not_running_.to_space_end;
 
     while (from < to) {
         stella_object* object = reinterpret_cast<stella_object*>(from);
-        size_t fields_cnt = STELLA_OBJECT_HEADER_FIELD_COUNT(object->object_header);
-        size_t size = sizeof(stella_object) + sizeof(void*) * fields_cnt;
-        from = from + sizeof(stella_object) + sizeof(void*) * fields_cnt;
+        size_t fields_cnt     = STELLA_OBJECT_HEADER_FIELD_COUNT(object->object_header);
+        size_t size           = sizeof(stella_object) + sizeof(void*) * fields_cnt;
+        from                  = from + sizeof(stella_object) + sizeof(void*) * fields_cnt;
 
         objects_allocated += 1;
         bytes_allocated += size;
         if (size > max_residency_bytes) {
-            max_residency_addr = from;
+            max_residency_addr  = from;
             max_residency_bytes = size;
-        } 
+        }
     }
 
     std::cout << "Total allocated memory: " << std::endl;
@@ -93,10 +98,11 @@ void print_gc_alloc_stats() {
     print_gc_state();
 }
 
-void print_gc_memory(uintptr_t from, uintptr_t to) {
+void print_gc_memory(uintptr_t from, uintptr_t to)
+{
     while (from < to) {
         stella_object* object = reinterpret_cast<stella_object*>(from);
-        size_t fields_cnt = STELLA_OBJECT_HEADER_FIELD_COUNT(object->object_header);
+        size_t fields_cnt     = STELLA_OBJECT_HEADER_FIELD_COUNT(object->object_header);
 
         std::cout << "\t" << object << ": ";
         std::cout << "size: " << sizeof(stella_object) + sizeof(void*) * fields_cnt << ' ';
@@ -120,7 +126,8 @@ void print_gc_memory(uintptr_t from, uintptr_t to) {
  * 3. Current allocated memory (bytes and objects).
  * 4. GC variable values (e.g. scan/next/limit variables in a copying collector).
  */
-void print_gc_state() {
+void print_gc_state()
+{
     if (memory.is_running_) {
         std::cout << "Heap state:" << std::endl;
         std::cout << "\t from space: [" << memory.running_.from_space_bgn << ";" << memory.running_.from_space_end << ")" << std::endl;
@@ -153,12 +160,12 @@ void print_gc_state() {
 /** Print current GC roots (addresses).
  * May be useful for debugging.
  */
-void print_gc_roots() {
+void print_gc_roots()
+{
     std::cout << "Roots:" << std::endl;
-    for (void** it: memory.roots_) {
+    for (void** it : memory.roots_) {
         uintptr_t it_as_number = reinterpret_cast<uintptr_t>(it);
         std::cout << "\t" << it_as_number << std::endl;
     }
 }
-
 }
